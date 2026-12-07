@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WA Notify অ্যাডমিন</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#14231c;--mut:#5d6f66;--ac:#0b7a4b;--line:#d7e2dc;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1612;--card:#16221b;--ink:#e6f0ea;--mut:#8fa49a;--ac:#3ddc97;--line:#28382f;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Noto Sans Bengali",sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}h1{font-size:1.3rem}h2{font-size:1.05rem;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+input,textarea,button{font:inherit;width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);margin:4px 0}
+button{background:var(--ac);color:#fff;border:0;cursor:pointer;width:auto;padding:9px 16px}button.s{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--ac);outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mut{color:var(--mut);font-size:.9rem}.bad{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{border-bottom:1px solid var(--line);padding:5px;text-align:left;vertical-align:top}
+.wrap{overflow-x:auto}#qr{display:flex;justify-content:center;padding:10px;background:#fff;border-radius:8px;margin:8px 0}
+</style></head><body><main>
+<h1>WA Notify অ্যাডমিন</h1>
+<section id="login"><h2>লগইন</h2><input id="pw" type="password" placeholder="অ্যাডমিন পাসওয়ার্ড"><button onclick="login()">লগইন করুন</button><div id="le" class="bad"></div></section>
+<div id="app" hidden>
+<section><h2>হোয়াটসঅ্যাপ কানেকশন</h2><div id="st">লোড হচ্ছে…</div><div id="qr" hidden></div>
+<div><label for="pairPhone">দেশের কোডসহ WhatsApp নম্বর</label><input id="pairPhone" inputmode="numeric" placeholder="উদাহরণ: 91XXXXXXXXXX"><button onclick="getPairingCode()">Pairing Code নিন</button><div id="pairResult" class="mut"></div></div>
+<div class="row"><label><input type="checkbox" id="en" style="width:auto" onchange="toggle()"> নোটিফিকেশন চালু</label><button class="s" onclick="logoutWa()">ডিসকানেক্ট করুন</button></div>
+<p class="mut">Pairing Code ব্যবহার: WhatsApp → Linked devices → Link a device → Link with phone number instead। কোড কাউকে দেবেন না।</p><p class="mut">QR দেখালে: হোয়াটসঅ্যাপ → লিংকড ডিভাইস → ডিভাইস লিংক করুন।</p></section>
+<section><h2>টেস্ট মেসেজ</h2><input id="tp" placeholder="নম্বর (+8801XXXXXXXXX)"><div class="row"><button onclick="test()">টেস্ট পাঠান</button><span id="tr" class="mut"></span></div></section>
+<section><h2>মেসেজ টেমপ্লেট</h2><p class="mut">ভ্যারিয়েবল: {{code}} {{minutes}} {{name}} {{item}} {{amount}} {{plan}} {{date}}</p><div id="tpls"></div></section>
+<section><h2>সাবস্ক্রিপশন</h2><div class="wrap"><table id="subs"></table></div></section>
+<section><h2>সাম্প্রতিক লগ</h2><div class="wrap"><table id="logs"></table></div></section>
+</div>
+<script>
+let T=localStorage.getItem('t')||'';const $=id=>document.getElementById(id);
+async function call(p,m='GET',b){const r=await fetch('/admin/api'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:b?JSON.stringify(b):undefined});if(r.status===401){show(false);throw 0}return r.json()}
+function show(ok){$('login').hidden=ok;$('app').hidden=!ok}
+async function login(){const r=await fetch('/admin/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})});const j=await r.json();if(j.token){T=j.token;localStorage.setItem('t',T);init()}else $('le').textContent='পাসওয়ার্ড ভুল'}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function status(){const s=await call('/status');$('en').checked=s.enabled;
+ $('st').textContent=s.status==='connected'?'কানেক্টেড: '+(s.me||''):s.status==='qr'?'QR স্ক্যান করুন':s.status==='pairing'?'Pairing Code তৈরি হয়েছে':'অবস্থা: '+s.status;
+ const q=$('qr');if(s.qr){q.hidden=false;q.innerHTML='';new QRCode(q,{text:s.qr,width:220,height:220})}else q.hidden=true;
+ if(s.pairingCode)$('pairResult').textContent='Pairing Code: '+s.pairingCode+' — WhatsApp-এ এই কোডটি লিখুন।'}
+async function getPairingCode(){try{const r=await call('/pairing-code','POST',{phone:$('pairPhone').value});$('pairResult').textContent=r.code?'Pairing Code: '+r.code+' — WhatsApp-এ এই কোডটি লিখুন।':(r.error||'কোড তৈরি হয়নি');}catch(e){$('pairResult').textContent='কোড তৈরি হয়নি; নম্বর ও সার্ভারের অবস্থা পরীক্ষা করুন।'}}
+async function toggle(){await call('/toggle','POST',{enabled:$('en').checked})}
+async function logoutWa(){if(confirm('ডিসকানেক্ট করবেন?'))await call('/logout-wa','POST')}
+async function test(){try{const r=await call('/test','POST',{phone:$('tp').value});$('tr').textContent=r.ok?'পাঠানো হয়েছে':r.error}catch(e){}}
+async function tpls(){const l=await call('/templates');$('tpls').innerHTML=l.map(t=>`<div style="border-top:1px solid var(--line);padding-top:8px"><b>${t.key}</b><textarea id="b_${t.key}" rows="3">${esc(t.body)}</textarea><div class="row"><input id="bt_${t.key}" placeholder="বাটনের লেখা" value="${esc(t.button_text)}" style="flex:1"><input id="bu_${t.key}" placeholder="https://yoursite.com/..." value="${esc(t.button_url)}" style="flex:2"></div><button onclick="saveT('${t.key}')">সেভ করুন</button></div>`).join('')}
+async function saveT(k){await call('/templates/'+k,'PUT',{body:$('b_'+k).value,button_text:$('bt_'+k).value,button_url:$('bu_'+k).value});alert('সেভ হয়েছে')}
+const d=t=>new Date(t).toLocaleString();
+async function lists(){const s=await call('/subs');$('subs').innerHTML='<tr><th>নম্বর</th><th>নাম</th><th>প্ল্যান</th><th>মেয়াদ</th><th></th></tr>'+(s.length?s.map(x=>`<tr><td>${esc(x.phone)}</td><td>${esc(x.name)}</td><td>${esc(x.plan)}</td><td>${d(x.ends)}</td><td><button class="s" onclick="delS(${x.id})">মুছুন</button></td></tr>`).join(''):'<tr><td colspan=5 class="mut">এখনও কোনো সাবস্ক্রিপশন নেই। ওয়েবসাইট থেকে /api/subscription কল করুন।</td></tr>');
+ const l=await call('/logs');$('logs').innerHTML='<tr><th>সময়</th><th>নম্বর</th><th>ধরন</th><th>ফলাফল</th></tr>'+l.map(x=>`<tr><td>${d(x.ts)}</td><td>${esc(x.phone)}</td><td>${esc(x.type)}</td><td class="${x.status==='sent'?'':'bad'}">${esc(x.status)}</td></tr>`).join('')}
+async function delS(i){await call('/subs/'+i,'DELETE');lists()}
+async function init(){try{show(true);await status();await tpls();await lists();setInterval(()=>status().catch(()=>{}),4000);setInterval(()=>lists().catch(()=>{}),15000)}catch(e){}}
+if(T)init();
+</script></main></body></html>
